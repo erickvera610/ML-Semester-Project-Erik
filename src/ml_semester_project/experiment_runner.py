@@ -1,7 +1,7 @@
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 import inspect
 import json
-from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -20,6 +20,7 @@ from .models.logistic_regression import run_model as run_logistic_regression
 from .models.mlp import run_model as run_mlp
 from .models.naive_bayes import run_model as run_naive_bayes
 from .models.nearest_centroid import run_model as run_nearest_centroid
+from .models.random_forest import run_model as run_random_forest
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class ExperimentPlan:
         "logistic_regression",
         "mlp",
         "naive_bayes",
+        "random_forest",
     )
 
 
@@ -52,6 +54,7 @@ MODEL_RUNNERS: dict[str, ModelRunner] = {
     "naive_bayes": run_naive_bayes,
     # Second baseline: the smallest model that reads the text (see its module).
     "nearest_centroid": run_nearest_centroid,
+    "random_forest": run_random_forest,
 }
 PREDICTION_COLUMNS = [
     "evaluation_set",
@@ -133,6 +136,7 @@ def training_subset_size(pool_rows: int, fraction: float) -> int:
 
 
 def _call_model_runner(
+    runner: ModelRunner,
     model_name: str,
     training_subset: pd.DataFrame,
     evaluation_data: pd.DataFrame,
@@ -142,7 +146,6 @@ def _call_model_runner(
     # With features=None the runner is called exactly as before. An experiment
     # that changes the features (the n-gram ablation) passes a FeatureConfig, and
     # only runners that declare a `features` parameter can take part in it.
-    runner = MODEL_RUNNERS[model_name]
     if features is None:
         return runner(training_subset, evaluation_data, seed)
     if "features" not in inspect.signature(runner).parameters:
@@ -160,8 +163,12 @@ def run_experiment(
     evaluation_set: str,
     split_seed: int | None,
     features: FeatureConfig | None = None,
+    *,
+    runner: ModelRunner | None = None,
 ) -> tuple[dict[str, object], pd.DataFrame | None]:
-    if config.model_name not in MODEL_RUNNERS:
+    if runner is None:
+        runner = MODEL_RUNNERS.get(config.model_name)
+    if runner is None:
         raise ValueError(f"Unknown model: {config.model_name}")
 
     run_details = {
@@ -179,6 +186,7 @@ def run_experiment(
             config.seed,
         )
         predictions = _call_model_runner(
+            runner,
             config.model_name,
             training_subset,
             evaluation_data,
@@ -239,7 +247,10 @@ def run_sweep(
     evaluation_set: str,
     split_seed: int | None,
     features: FeatureConfig | None = None,
+    *,
+    runner_overrides: Mapping[str, ModelRunner] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    overrides = runner_overrides or {}
     runs = [
         run_experiment(
             config,
@@ -249,6 +260,7 @@ def run_sweep(
             evaluation_set,
             split_seed,
             features,
+            runner=overrides.get(config.model_name),
         )
         for config in configs
     ]
@@ -269,6 +281,8 @@ def run_sweep(
 def run_validation_experiments(
     training_data: pd.DataFrame,
     plan: ExperimentPlan,
+    *,
+    runner_overrides: Mapping[str, ModelRunner] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     train_pool, validation_data = _split_training_data(training_data, plan)
     return run_sweep(
@@ -278,6 +292,7 @@ def run_validation_experiments(
         validation_data,
         evaluation_set="validation",
         split_seed=plan.split_seed,
+        runner_overrides=runner_overrides,
     )
 
 
@@ -285,6 +300,8 @@ def run_final_test_evaluations(
     training_data: pd.DataFrame,
     test_data: pd.DataFrame,
     plan: ExperimentPlan,
+    *,
+    runner_overrides: Mapping[str, ModelRunner] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     configs = [
         ExperimentConfig(model_name=model_name, train_fraction=1.0, seed=seed)
@@ -298,4 +315,5 @@ def run_final_test_evaluations(
         test_data,
         evaluation_set="test",
         split_seed=None,
+        runner_overrides=runner_overrides,
     )
