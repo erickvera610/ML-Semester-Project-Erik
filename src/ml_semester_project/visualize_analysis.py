@@ -30,16 +30,15 @@ MODEL_LABELS = {
     "logistic_regression": "Logistic regression",
     "mlp": "MLP",
     "naive_bayes": "Naive Bayes",
+    "random_forest": "Random forest",
 }
-# Fixed per model, so a model looks the same in every figure. The three hues stay
-# distinguishable under the common forms of color blindness; the shapes repeat the
-# same information without color.
 MODEL_COLORS = {
     "control": "#898781",
     "nearest_centroid": "#8e5bc4",
     "logistic_regression": "#2a78d6",
     "mlp": "#eb6834",
     "naive_bayes": "#1baf7a",
+    "random_forest": "#8a5a25",
 }
 MODEL_SHAPES = {
     "control": "cross",
@@ -47,6 +46,7 @@ MODEL_SHAPES = {
     "logistic_regression": "circle",
     "mlp": "square",
     "naive_bayes": "triangle-up",
+    "random_forest": "triangle-down",
 }
 EVALUATION_LABELS = {"validation": "Validation set", "test": "Test set"}
 CATEGORY_LABELS = {
