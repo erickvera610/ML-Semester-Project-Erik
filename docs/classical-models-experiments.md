@@ -1,5 +1,10 @@
 # Logistic regression, Naive Bayes, and the results for all models
 
+> **Update, December 5, 2026:** the random forest is merged and every experiment
+> was re-run with the six models. The tables below describe the date this note
+> was written; the current tables are in
+> [all-models-rerun.md](all-models-rerun.md).
+
 Design notes and results for the classical models (Ritik Nehra). Written on
 December 4, 2026 against the team's `main` (commit `29ad77c`).
 

@@ -1,5 +1,10 @@
 # Experiment harness and simple baseline
 
+> **Update, December 5, 2026:** the random forest is merged and every experiment
+> was re-run with the six models. The tables below describe the date this note
+> was written; the current tables are in
+> [all-models-rerun.md](all-models-rerun.md).
+
 > **Update, December 4, 2026:** logistic regression and Naive Bayes are now
 > implemented, and the shared result files include them. Statements below that
 > they are missing describe the date this note was written. See
