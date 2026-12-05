@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    #vis.vega-embed {
+      width: 100%;
+      display: flex;
+    }
+
+    #vis.vega-embed details,
+    #vis.vega-embed details summary {
+      position: relative;
+    }
+  </style>
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/vega@6"></script>
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/vega-lite@6.4.1"></script>
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/vega-embed@7"></script>
+</head>
+<body>
+  <div id="vis"></div>
+  <script>
+    (function(vegaEmbed) {
+      var spec = {"config": {"view": {"continuousWidth": 300, "continuousHeight": 300}}, "data": {"name": "data-0aaac8121013b0c735a3422681d05869"}, "mark": {"type": "line", "point": true}, "encoding": {"color": {"field": "model_name", "legend": null, "title": "Model", "type": "nominal"}, "strokeDash": {"field": "metric", "title": "Metric", "type": "nominal"}, "tooltip": [{"field": "model_name", "title": "Model", "type": "nominal"}, {"field": "metric", "title": "Metric", "type": "nominal"}, {"field": "train_fraction", "format": ".0%", "title": "Training data", "type": "quantitative"}, {"field": "score", "format": ".3f", "title": "Mean score", "type": "quantitative"}], "x": {"axis": {"format": ".0%"}, "field": "train_fraction", "title": "Fraction of training data", "type": "quantitative"}, "y": {"field": "score", "scale": {"domain": [0, 1]}, "title": "Score", "type": "quantitative"}}, "height": 400, "title": "Validation metrics by training size", "width": 650, "$schema": "https://vega.github.io/schema/vega-lite/v6.4.1.json", "datasets": {"data-0aaac8121013b0c735a3422681d05869": [{"model_name": "random_forest", "train_fraction": 0.1, "metric": "Accuracy", "score": 0.8018666666666666}, {"model_name": "random_forest", "train_fraction": 0.2, "metric": "Accuracy", "score": 0.8146666666666667}, {"model_name": "random_forest", "train_fraction": 0.3, "metric": "Accuracy", "score": 0.8225333333333333}, {"model_name": "random_forest", "train_fraction": 0.4, "metric": "Accuracy", "score": 0.8201333333333333}, {"model_name": "random_forest", "train_fraction": 0.5, "metric": "Accuracy", "score": 0.8276}, {"model_name": "random_forest", "train_fraction": 0.6, "metric": "Accuracy", "score": 0.826}, {"model_name": "random_forest", "train_fraction": 0.7, "metric": "Accuracy", "score": 0.8252}, {"model_name": "random_forest", "train_fraction": 0.8, "metric": "Accuracy", "score": 0.8286666666666666}, {"model_name": "random_forest", "train_fraction": 0.9, "metric": "Accuracy", "score": 0.8296}, {"model_name": "random_forest", "train_fraction": 1.0, "metric": "Accuracy", "score": 0.8310666666666666}, {"model_name": "random_forest", "train_fraction": 0.1, "metric": "Macro precision", "score": 0.8019667681863805}, {"model_name": "random_forest", "train_fraction": 0.2, "metric": "Macro precision", "score": 0.814915821267539}, {"model_name": "random_forest", "train_fraction": 0.3, "metric": "Macro precision", "score": 0.8227709130834272}, {"model_name": "random_forest", "train_fraction": 0.4, "metric": "Macro precision", "score": 0.8201965297752927}, {"model_name": "random_forest", "train_fraction": 0.5, "metric": "Macro precision", "score": 0.827750312312786}, {"model_name": "random_forest", "train_fraction": 0.6, "metric": "Macro precision", "score": 0.8260975383749548}, {"model_name": "random_forest", "train_fraction": 0.7, "metric": "Macro precision", "score": 0.8252178737085193}, {"model_name": "random_forest", "train_fraction": 0.8, "metric": "Macro precision", "score": 0.8287797612270489}, {"model_name": "random_forest", "train_fraction": 0.9, "metric": "Macro precision", "score": 0.8296249350703003}, {"model_name": "random_forest", "train_fraction": 1.0, "metric": "Macro precision", "score": 0.8310888104226892}, {"model_name": "random_forest", "train_fraction": 0.1, "metric": "Macro recall", "score": 0.8018666666666667}, {"model_name": "random_forest", "train_fraction": 0.2, "metric": "Macro recall", "score": 0.8146666666666667}, {"model_name": "random_forest", "train_fraction": 0.3, "metric": "Macro recall", "score": 0.8225333333333333}, {"model_name": "random_forest", "train_fraction": 0.4, "metric": "Macro recall", "score": 0.8201333333333333}, {"model_name": "random_forest", "train_fraction": 0.5, "metric": "Macro recall", "score": 0.8276}, {"model_name": "random_forest", "train_fraction": 0.6, "metric": "Macro recall", "score": 0.8260000000000001}, {"model_name": "random_forest", "train_fraction": 0.7, "metric": "Macro recall", "score": 0.8252}, {"model_name": "random_forest", "train_fraction": 0.8, "metric": "Macro recall", "score": 0.8286666666666666}, {"model_name": "random_forest", "train_fraction": 0.9, "metric": "Macro recall", "score": 0.8296}, {"model_name": "random_forest", "train_fraction": 1.0, "metric": "Macro recall", "score": 0.8310666666666666}, {"model_name": "random_forest", "train_fraction": 0.1, "metric": "Macro F1", "score": 0.8018505543161654}, {"model_name": "random_forest", "train_fraction": 0.2, "metric": "Macro F1", "score": 0.814628635935016}, {"model_name": "random_forest", "train_fraction": 0.3, "metric": "Macro F1", "score": 0.8225014214083414}, {"model_name": "random_forest", "train_fraction": 0.4, "metric": "Macro F1", "score": 0.8201249888640745}, {"model_name": "random_forest", "train_fraction": 0.5, "metric": "Macro F1", "score": 0.8275804587475658}, {"model_name": "random_forest", "train_fraction": 0.6, "metric": "Macro F1", "score": 0.8259867954874457}, {"model_name": "random_forest", "train_fraction": 0.7, "metric": "Macro F1", "score": 0.8251975611170806}, {"model_name": "random_forest", "train_fraction": 0.8, "metric": "Macro F1", "score": 0.8286522293392612}, {"model_name": "random_forest", "train_fraction": 0.9, "metric": "Macro F1", "score": 0.8295968993359581}, {"model_name": "random_forest", "train_fraction": 1.0, "metric": "Macro F1", "score": 0.8310638553104016}]}};
+      var embedOpt = {"mode": "vega-lite"};
+
+      function showError(el, error){
+          el.innerHTML = ('<div style="color:red;">'
+                          + '<p>JavaScript Error: ' + error.message + '</p>'
+                          + "<p>This usually means there's a typo in your chart specification. "
+                          + "See the javascript console for the full traceback.</p>"
+                          + '</div>');
+          throw error;
+      }
+      const el = document.getElementById('vis');
+      vegaEmbed("#vis", spec, embedOpt)
+        .catch(error => showError(el, error));
+    })(vegaEmbed);
+
+  </script>
+</body>
+</html>

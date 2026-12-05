@@ -1,13 +1,13 @@
 {
-  "created_utc": "2026-12-04T06:43:05+00:00",
-  "runtime_seconds": 120,
+  "created_utc": "2026-12-05T17:18:18+00:00",
+  "runtime_seconds": 1653,
   "code": {
-    "commit": "d46cbd279f99a60859f1ad749414f2a4a733aaa1",
-    "uncommitted_changes": false
+    "commit": "96b08d4cf858f416c472b38519e5e6ad86d96e90",
+    "uncommitted_changes": true
   },
   "environment": {
     "python": "3.13.18",
-    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
     "packages": {
       "numpy": "2.5.4",
       "pandas": "3.1.1",
@@ -72,7 +72,8 @@
       "nearest_centroid",
       "logistic_regression",
       "mlp",
-      "naive_bayes"
+      "naive_bayes",
+      "random_forest"
     ]
   },
   "partitions": {
@@ -156,6 +157,13 @@
     "naive_bayes": {
       "fit_prior": true,
       "alpha": 0.01
+    },
+    "random_forest": {
+      "n_estimators": 100,
+      "max_features": "sqrt",
+      "n_jobs": -1,
+      "max_depth": 40,
+      "min_samples_leaf": 2
     }
   }
 }
