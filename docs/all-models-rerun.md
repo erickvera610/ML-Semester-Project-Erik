@@ -140,7 +140,7 @@ December 4) and with the MLP files of November 18:
 | --- | --- |
 | MLP | Identical in every validation and test run, and the same nine tuning results |
 | Naive Bayes, nearest centroid, majority class | Identical |
-| Logistic regression | 6 of 30 validation runs differ by at most 7 of 2,500 reviews, and 2 of 3 test runs by 2 of 25,000 reviews. The solver stops at slightly different weights on another processor. The selected C is the same (3) and the test mean is 0.8901 in both |
+| Logistic regression | 6 of 30 validation runs differ by at most 7 of 2,500 reviews, and 2 of 3 test runs by 2 of 25,000 reviews. The model uses no random numbers, but the solver ends at very slightly different weights when the processor or the order of the training rows changes (each seed shuffles the rows), and a few reviews near the decision boundary change side. The selected C is the same (3) and the test mean is 0.8901 in both |
 | Random forest | New: it had no saved results before this run |
 
 `mlp-training-size-*` now uses 15,750 reviews at 70% (it was 15,749 before the
