@@ -126,15 +126,32 @@ analysis can recover the review text.
 
 ## Running the experiments
 
-Run these commands from the repository root. Full training runs can take tens
-of minutes on a CPU. Commands that write results replace their previous files
-in the [output directory](src/ml_semester_project/output/).
+After setup, run the main experiment from the repository root to reproduce the
+training, validation, and held-out test evaluation:
+
+```bash
+uv run ml-semester-project
+```
+
+The logistic regression, Naive Bayes, and MLP hyperparameters used by this run
+were selected in validation runs and are recorded in the submitted model
+settings. The command uses those settings, tunes the random forest on the
+training data, runs the validation training-size sweep, and evaluates the
+models on the held-out test data. The test results are for evaluation; they are
+not used to select hyperparameters. The run saves its metrics, predictions,
+figures, and settings in the [output directory](src/ml_semester_project/output/).
+Full training runs can take tens of minutes on a CPU. Commands that write
+results replace their previous files in that directory.
+
+The following commands are optional. They rerun the validation searches or
+additional analyses; they are not required to reproduce the main run, and
+they do not require editing the submitted source code.
 
 | Task | Command | Inputs or scope |
 | --- | --- | --- |
-| Tune logistic regression and Naive Bayes | `uv run python -m ml_semester_project.classical_tuning` | Five-fold cross-validation |
-| Tune the MLP | `uv run python -m ml_semester_project.mlp_tuning` | Five-fold cross-validation |
-| Tune the random forest and sweep training sizes on validation and test | `uv run ml-semester-project` | All models |
+| Rerun logistic regression and Naive Bayes validation searches | `uv run python -m ml_semester_project.classical_tuning` | Five-fold cross-validation; reports selected settings |
+| Rerun the MLP validation search | `uv run python -m ml_semester_project.mlp_tuning` | Five-fold cross-validation; reports selected settings |
+| Run the standalone random forest validation search | `uv run python -m ml_semester_project.random_forest_tuning` | Five-fold cross-validation |
 | Summarize training sizes | `uv run python -m ml_semester_project.training_size_summary` | Uses both sweeps from the main run |
 | Run the MLP-only training-size sweep | `uv run python -m ml_semester_project.mlp_training_size` | Saves separate MLP results |
 | Run the vocabulary stress test | `uv run python -m ml_semester_project.vocabulary_stress` | All models |
@@ -144,10 +161,11 @@ in the [output directory](src/ml_semester_project/output/).
 | Generate HTML figures | `uv run python -m ml_semester_project.visualize_analysis` | Uses saved summaries |
 | Run unit tests | `uv run python -m unittest discover -s tests -t tests` | Synthetic data and checks against saved results |
 
-The main run tunes the random forest and uses the saved cross-validation winners
-for logistic regression, Naive Bayes, and the MLP. If a standalone search selects a
-different winner, update the corresponding model settings before rerunning the
-comparison.
+The validation search commands write their selected configurations to the
+output directory. The selected logistic regression, Naive Bayes, and MLP
+settings used for the reported main run are also recorded in the model code and
+run manifest. Rerunning a search lets you inspect the validation results; its
+output does not change the submitted settings or require a source edit.
 
 For PNG and PDF exports, run
 `uv run --with vl-convert-python python -m ml_semester_project.visualize_analysis`.
