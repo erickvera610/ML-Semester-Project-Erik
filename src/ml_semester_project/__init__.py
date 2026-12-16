@@ -1,11 +1,9 @@
-from functools import partial
 import time
 
 from . import experiment_support
+from .data_checks import check_reviews, exclude_review_overlaps, overlap_with_training
 from .experiment_runner import (
     EXPERIMENT_PLAN,
-    MODEL_RUNNERS,
-    ModelRunner,
     run_final_test_evaluations,
     run_validation_experiments,
 )
@@ -15,6 +13,7 @@ from .models.mlp import SELECTED_PARAMS as MLP_SELECTED_PARAMS
 from .models.mlp import TRAINING_SETTINGS as MLP_TRAINING_SETTINGS
 from .models.naive_bayes import SELECTED_PARAMS as NB_SELECTED_PARAMS
 from .models.naive_bayes import TRAINING_SETTINGS as NB_TRAINING_SETTINGS
+from .models.random_forest import SELECTED_PARAMS as RF_SELECTED_PARAMS
 from .models.random_forest import TRAINING_SETTINGS as RANDOM_FOREST_TRAINING_SETTINGS
 from .run_manifest import build_manifest, check_datasets, write_manifest
 from .visualize_results import save_result_charts
@@ -28,35 +27,37 @@ def main() -> None:
     training_data = experiment_support.load_reviews("train")
     test_data = experiment_support.load_reviews("test")
     data_summary = check_datasets(training_data, test_data)
+    raw_training_rows = len(training_data)
+    training_data = exclude_review_overlaps(training_data, test_data["text"])
+    removed = raw_training_rows - len(training_data)
+    data_summary["test_reviews_also_in_raw_train"] = data_summary[
+        "test_reviews_also_in_train"
+    ]
+    data_summary["test_reviews_also_in_train"] = overlap_with_training(
+        training_data, test_data
+    )
+    data_summary["training_rows_removed_for_test_overlap"] = removed
+    data_summary["train_after_filtering"] = check_reviews(training_data, "filtered train")
+    print(f"Removed {removed:,} training rows matching test text.", flush=True)
     model_settings: dict[str, object] = {
         "logistic_regression": {**LR_TRAINING_SETTINGS, **LR_SELECTED_PARAMS},
         "mlp": {**MLP_TRAINING_SETTINGS, **MLP_SELECTED_PARAMS},
         "naive_bayes": {**NB_TRAINING_SETTINGS, **NB_SELECTED_PARAMS},
-    }
-    runner_overrides: dict[str, ModelRunner] = {}
-    if "random_forest" in EXPERIMENT_PLAN.model_names:
-        from .random_forest_tuning import tune_random_forest
-
-        print(f"Tuning the random forest over {EXPERIMENT_PLAN.tuning_folds} folds.", flush=True)
-        forest_params = tune_random_forest(training_data, EXPERIMENT_PLAN)
-        runner_overrides["random_forest"] = partial(
-            MODEL_RUNNERS["random_forest"], params=forest_params
-        )
-        model_settings["random_forest"] = {
+        "random_forest": {
             **RANDOM_FOREST_TRAINING_SETTINGS,
-            **forest_params,
-        }
+            **RF_SELECTED_PARAMS,
+        },
+    }
 
     validation_results, validation_predictions = run_validation_experiments(
         training_data,
         EXPERIMENT_PLAN,
-        runner_overrides=runner_overrides,
     )
 
     results_dir = experiment_support.OUTPUT_DIR
     results_dir.mkdir(parents=True, exist_ok=True)
     validation_results.to_csv(results_dir / "validation-results.csv", index=False)
-    validation_predictions.to_parquet(
+    validation_predictions.drop(columns="text").to_parquet(
         results_dir / "validation-predictions.parquet",
         index=False,
     )
@@ -67,13 +68,12 @@ def main() -> None:
         training_data,
         test_data,
         EXPERIMENT_PLAN,
-        runner_overrides=runner_overrides,
         training_fractions=test_fractions,
     )
     test_results = test_sweep.loc[test_sweep["train_fraction"].eq(1.0)]
     test_sweep.to_csv(results_dir / "test-training-size-results.csv", index=False)
     test_results.to_csv(results_dir / "test-results.csv", index=False)
-    test_predictions.to_parquet(
+    test_predictions.drop(columns="text").to_parquet(
         results_dir / "test-predictions.parquet",
         index=False,
     )

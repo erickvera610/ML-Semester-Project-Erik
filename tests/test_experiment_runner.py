@@ -48,7 +48,7 @@ class PartitionTest(unittest.TestCase):
             validation["review_id"].tolist(), again_validation["review_id"].tolist()
         )
 
-    def test_matching_validation_text_stays_in_current_fitting_pool(self):
+    def test_matching_validation_text_is_removed_from_fitting_pool(self):
         pool, validation = _split_training_data(self.training, EXPERIMENT_PLAN)
         duplicated = self.training.copy()
         duplicated.loc[pool.index[0], "text"] = validation.iloc[0]["text"]
@@ -56,12 +56,12 @@ class PartitionTest(unittest.TestCase):
         fitting_pool, same_validation = _split_training_data(duplicated, EXPERIMENT_PLAN)
 
         pd.testing.assert_frame_equal(same_validation, validation)
-        pd.testing.assert_frame_equal(fitting_pool, duplicated.loc[pool.index])
+        self.assertFalse(set(fitting_pool["text"]) & set(same_validation["text"]))
 
-        filtered_pool, _ = _split_training_data(
-            duplicated, EXPERIMENT_PLAN, exclude_overlaps=True
+        unfiltered_pool, _ = _split_training_data(
+            duplicated, EXPERIMENT_PLAN, exclude_overlaps=False
         )
-        pd.testing.assert_frame_equal(filtered_pool, pool.iloc[1:])
+        self.assertTrue(set(unfiltered_pool["text"]) & set(same_validation["text"]))
 
     def test_full_training_fraction_keeps_every_review_for_every_seed(self):
         pool, _ = _split_training_data(self.training, EXPERIMENT_PLAN)
@@ -73,12 +73,14 @@ class PartitionTest(unittest.TestCase):
         train, evaluation, split_seed = training_and_evaluation_data(
             self.training, self.test, "validation", EXPERIMENT_PLAN
         )
-        self.assertEqual((len(train), len(evaluation)), (180, 20))
+        self.assertEqual(len(evaluation), 20)
+        self.assertFalse(set(train["text"]) & set(evaluation["text"]))
+        self.assertFalse(set(train["text"]) & set(self.test["text"]))
         self.assertEqual(split_seed, EXPERIMENT_PLAN.split_seed)
         train, evaluation, split_seed = training_and_evaluation_data(
             self.training, self.test, "test", EXPERIMENT_PLAN
         )
-        self.assertIs(train, self.training)
+        self.assertFalse(set(train["text"]) & set(evaluation["text"]))
         self.assertIs(evaluation, self.test)
         self.assertIsNone(split_seed)
         with self.assertRaises(ValueError):
@@ -203,15 +205,18 @@ class TextExperimentTest(unittest.TestCase):
             )
             stress_runs, stress = run_vocabulary_stress(training, test, plan, levels=(1,))
 
-        self.assertFalse(ablation["test_overlaps_filtered"].any())
-        self.assertFalse(stress["test_overlaps_filtered"].any())
+        self.assertTrue(ablation["test_overlaps_filtered"].all())
+        self.assertTrue(stress["test_overlaps_filtered"].all())
         pd.testing.assert_frame_equal(
             ablation.drop(columns="features"),
             stress.drop(columns="min_document_frequency"),
         )
         for results in (ablation_runs, stress_runs):
             test_runs = results.loc[results["evaluation_set"].eq("test")]
-            self.assertEqual(test_runs["training_rows"].tolist(), [200] * 4)
+            expected_rows = len(
+                training.loc[~training["text"].isin(test["text"])]
+            )
+            self.assertEqual(test_runs["training_rows"].tolist(), [expected_rows] * 4)
             self.assertEqual(test_runs["seed"].tolist(), [2, 1, 2, 1])
 
 

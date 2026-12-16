@@ -32,23 +32,27 @@ positive. [Dataset](https://huggingface.co/datasets/stanfordnlp/imdb) ·
 | `test-00000-of-00001.parquet` | 25,000 | 12,500 | 12,500 | `b52e26e2f872d282ffac460bf9770b25ac6f102cda0e6ca7158df98c94e8b3da` |
 
 Within the original files, 96 training rows and 199 test rows repeat an earlier
-text. The experiments retain every row in its assigned split. Across the
-original train and test files, 123 test reviews have an exact text match in
-training. Those matches can make test accuracy more optimistic.
+text; those within-file duplicates are retained. Before fitting, we remove
+training reviews whose exact text appears in the evaluation set. This removes
+123 rows from the fitting pool for the official test evaluation. For validation,
+we first hold out 2,488 reviews from the eligible training pool, then remove 22
+fitting rows whose text matches a validation review. All 25,000 official test
+reviews and all 2,488 validation reviews are scored.
 
 | Step | Reviews |
 | --- | ---: |
 | Original training file | 25,000 |
-| Full training set for final test evaluation | 25,000 |
-| Stratified holdout for the diagnostic validation sweep (10%, seed 420) | 2,500 |
-| Fitting pool for validation runs | 22,500 |
+| Eligible fitting pool for final test evaluation | 24,877 |
+| Stratified validation holdout (10%, seed 420) | 2,488 |
+| Fitting pool for validation runs after overlap removal | 22,367 |
 | Held-out test reviews scored | 25,000 |
 
-We use five stratified folds to pick hyperparameters. Each fold fits on 20,000
-reviews and validates on the remaining 5,000. The original review IDs are
-preserved so saved predictions can be matched to their text. IMDb splits its
-train and test files by movie. The Parquet files lack movie IDs, so our
-review-level validation folds can share movies with their fitting rows.
+We use five stratified folds to pick hyperparameters and remove exact text
+matches from each fitting fold when the same text appears in that fold's
+validation set. The original review IDs are preserved so saved predictions can
+be matched to their text. IMDb splits its train and test files by movie. The
+Parquet files lack movie IDs, so our review-level validation folds can share
+movies with their fitting rows.
 [Dataset audit](src/ml_semester_project/output/dataset-audit.json)
 
 ### Dataset citation
@@ -115,7 +119,7 @@ reviews. [Experiment runner](src/ml_semester_project/experiment_runner.py) ·
 
 | Experiment | Design |
 | --- | --- |
-| Training set size | Sweep 10% through 100% in 10-point steps. Fit on fractions of the 22,500-row pool for validation and fractions of all 25,000 training reviews for test. Score each run on its entire evaluation set. |
+| Training set size | Sweep 10% through 100% in 10-point steps. Fit on fractions of the 22,367-row validation fitting pool and the 24,877-row test fitting pool. Score each run on its entire evaluation set. |
 | Vocabulary stress | Remove words found in fewer than 10, 30, 100, 300, 1,000, or 3,000 training reviews. Apply the same cutoff to fitting and evaluation text, then retrain. The original text is the reference at level 1. |
 | Feature ablation | Compare unigrams with unigrams plus bigrams at the reference training size and model settings. |
 | Error analysis | Compare error rates by negation, rare words, and mixed polarity. Inspect representative errors from those groups. |
@@ -133,13 +137,13 @@ training, validation, and held-out test evaluation:
 uv run ml-semester-project
 ```
 
-The logistic regression, Naive Bayes, and MLP hyperparameters used by this run
-were selected in validation runs and are recorded in the submitted model
-settings. The command uses those settings, tunes the random forest on the
-training data, runs the validation training-size sweep, and evaluates the
-models on the held-out test data. The test results are for evaluation; they are
-not used to select hyperparameters. The run saves its metrics, predictions,
-figures, and settings in the [output directory](src/ml_semester_project/output/).
+The logistic regression, Naive Bayes, MLP, and random forest settings used by
+this run were selected in validation runs and are recorded in the model files.
+The command uses those fixed settings, runs both the validation and official-test training-size sweeps,
+and saves the full-size official-test results. The test results are for
+evaluation; they are not used to select hyperparameters. The run saves its
+metrics, predictions, figures, and settings in the
+[output directory](src/ml_semester_project/output/).
 Full training runs can take tens of minutes on a CPU. Commands that write
 results replace their previous files in that directory.
 
@@ -151,8 +155,9 @@ they do not require editing the submitted source code.
 | --- | --- | --- |
 | Rerun logistic regression and Naive Bayes validation searches | `uv run python -m ml_semester_project.classical_tuning` | Five-fold cross-validation; reports selected settings |
 | Rerun the MLP validation search | `uv run python -m ml_semester_project.mlp_tuning` | Five-fold cross-validation; reports selected settings |
-| Run the standalone random forest validation search | `uv run python -m ml_semester_project.random_forest_tuning` | Five-fold cross-validation |
+| Rerun the random forest validation search | `uv run python -m ml_semester_project.random_forest_tuning` | Five-fold cross-validation; reports whether the winner differs from the selected setting |
 | Summarize training sizes | `uv run python -m ml_semester_project.training_size_summary` | Uses both sweeps from the main run |
+| Recheck shuffled fitting labels | `uv run python -m ml_semester_project.shuffled_label_sanity` | Scores the current MLP, logistic regression, and Naive Bayes on the validation holdout |
 | Run the MLP-only training-size sweep | `uv run python -m ml_semester_project.mlp_training_size` | Saves separate MLP results |
 | Run the vocabulary stress test | `uv run python -m ml_semester_project.vocabulary_stress` | All models |
 | Run the unigram and bigram comparison | `uv run python -m ml_semester_project.ngram_ablation` | All models |
@@ -162,41 +167,64 @@ they do not require editing the submitted source code.
 | Run unit tests | `uv run python -m unittest discover -s tests -t tests` | Synthetic data and checks against saved results |
 
 The validation search commands write their selected configurations to the
-output directory. The selected logistic regression, Naive Bayes, and MLP
-settings used for the reported main run are also recorded in the model code and
-run manifest. Rerunning a search lets you inspect the validation results; its
-output does not change the submitted settings or require a source edit.
+output directory. The current selected settings are recorded in the model
+files; each run manifest records the settings used for that run. Rerunning a
+search lets you inspect the validation results; it does not automatically
+change the settings used by the main run.
+
+The current selected settings are the winners from the latest five-fold
+cross-validation searches on the overlap-filtered training data: logistic
+regression `C = 10`, Naive Bayes `alpha = 0.3`, MLP with one 32-unit hidden
+layer (`learning_rate_init = 0.001`, `alpha = 0.0001`), and random forest with
+maximum depth 80 and minimum leaf size 2. The latest full run used these
+settings, removed the 123 exact-text training matches to the official test set,
+and scored all 25,000 test reviews. The vocabulary and bigram experiments were
+also rerun with these settings and scored the same official test set.
 
 For PNG and PDF exports, run
 `uv run --with vl-convert-python python -m ml_semester_project.visualize_analysis`.
 In a pip environment, install `vl-convert-python` with pip and rerun the figures
 command.
 
+## Building the ACL report
+
+Use the setup and experiment commands above. Run the main experiment, the three
+tuning searches, vocabulary stress, and n-gram ablation before rebuilding the
+paper from newly fitted results. Then run these commands from the repository root,
+with `latexmk`, pdfLaTeX, and PGFPlots installed:
+
+```bash
+uv run --with vl-convert-python==1.9.0.post1 python paper/rebuild_evidence.py
+uv run python paper/build_latex_data.py
+(cd paper && latexmk -pdf -interaction=nonstopmode -halt-on-error acl_latex.tex)
+```
+
 ## Results
 
-The archived results below used a five-review vocabulary minimum and removed
-exact text overlaps from fitting pools. The full-size results come from the
-earlier five-fold tuning run recorded in
-`src/ml_semester_project/output/run-manifest.json`. Mean accuracy is averaged
-over three seeds. SD measures variation across seeds in percentage points. The
-bootstrap intervals measure uncertainty across test reviews and use the same
-resampled reviews when comparing models.
+The full-size results below come from the latest end-to-end run, using the
+selected settings listed above and the one-review unigram minimum. Mean
+accuracy and sample SD are reported as percentages over three seeds.
 
 | Model | Selected settings | Mean accuracy | SD |
 | --- | --- | ---: | ---: |
-| Logistic regression | `C = 3` | 88.97% | 0.026 |
-| Multilayer perceptron | One 64-unit hidden layer, learning rate 0.0003, L2 penalty 0.0001 | 88.30% | 0.262 |
-| Random forest (extension) | 100 trees, maximum depth 80, minimum leaf size 2 | 83.83% | 0.161 |
-| Naive Bayes | `alpha = 0.3` | 81.33% | 0.000 |
-| Nearest centroid (additional baseline) | Nearest class centroid on sparse TF-IDF features | 80.48% | 0.002 |
-| Majority-class baseline | Most frequent class in the training subset | 50.00% | 0.000 |
+| Logistic regression | `C = 10` | 88.27% | 0.02 |
+| Multilayer perceptron | One 32-unit hidden layer, learning rate 0.001, L2 penalty 0.0001 | 88.22% | 0.17 |
+| Random forest (extension) | 100 trees, maximum depth 80, minimum leaf size 2 | 83.90% | 0.08 |
+| Naive Bayes | `alpha = 0.3` | 80.86% | 0.00 |
+| Nearest centroid (additional baseline) | Nearest class centroid on sparse TF-IDF features | 80.52% | 0.00 |
+| Majority-class baseline | Most frequent class in the training subset | 50.00% | 0.00 |
 
-On this test set, logistic regression leads the MLP by 0.67 percentage points.
-The paired 95% interval excludes zero. [Paired test comparisons](src/ml_semester_project/output/test-paired-differences.csv)
+At 10% of the filtered fitting pool (2,488 reviews), logistic regression scored
+85.65% and the MLP 83.62%. At full size, they scored 88.27% and 88.22%.
+Every training-size condition scored all 25,000 official test reviews. [Test
+learning curve](src/ml_semester_project/output/figures/training-size-test-all-models.html)
 
-In that run, at 10% of the filtered training pool (2,488 fitting reviews), logistic
-regression led at 85.55% test accuracy and the MLP scored 82.16%. The held-out
-sweep scored all 25,000 test reviews at every training fraction. [Test learning curve](src/ml_semester_project/output/figures/training-size-test-all-models.html)
+Adding bigrams raised test accuracy to 90.57% for logistic regression and 90.53%
+for the MLP. The net gains are 2.30% and 2.31% of test reviews, respectively. At the 3,000-review
+vocabulary cutoff, they scored 75.84% and 75.35%. The [vocabulary
+summary](src/ml_semester_project/output/vocabulary-stress-summary.csv) and
+[bigram summary](src/ml_semester_project/output/ngram-ablation-summary.csv)
+contain results for all models and conditions.
 
 | Output | What it contains |
 | --- | --- |
@@ -216,8 +244,10 @@ validation by training size, vocabulary stress, and n-gram ablation, plus
 Parquet predictions from the stress test, ablation, and MLP-only sweep.
 
 The main run writes `validation-predictions.parquet` for the validation sweep
-and `test-predictions.parquet` for the full-size test runs. They repeat the
-review text for each run and are excluded from Git because of their size.
+and `test-predictions.parquet` for the full-size test runs. Both files include
+review IDs, labels, and run metadata. Use the review ID to look up the text
+in the corresponding raw IMDb file (training for validation, test for
+official-test predictions).
 
 ## Repository layout
 

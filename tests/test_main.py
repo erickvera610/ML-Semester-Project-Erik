@@ -18,15 +18,14 @@ from synthetic import make_reviews
 
 
 class MainRandomForestTest(unittest.TestCase):
-    def test_main_uses_the_current_tuning_winner_for_validation_and_test(self):
+    def test_main_uses_the_recorded_setting_without_running_tuning(self):
         plan = replace(
             EXPERIMENT_PLAN,
             model_names=("random_forest",),
             training_fractions=(0.5, 1.0),
             repeat_seeds=(420, 421),
         )
-        starting_params = dict(random_forest.SELECTED_PARAMS)
-        candidate = {**starting_params, "max_depth": starting_params["max_depth"] + 1}
+        selected_params = dict(random_forest.SELECTED_PARAMS)
 
         with TemporaryDirectory() as directory:
             data_dir = Path(directory) / "data"
@@ -44,7 +43,11 @@ class MainRandomForestTest(unittest.TestCase):
                 patch.object(ml_semester_project, "EXPERIMENT_PLAN", plan),
                 patch.object(experiment_support, "DATA_DIR", data_dir),
                 patch.object(experiment_support, "OUTPUT_DIR", output_dir),
-                patch.object(random_forest_tuning, "TUNING_CONFIGURATIONS", (candidate,)),
+                patch.object(
+                    random_forest_tuning,
+                    "run_tuning",
+                    side_effect=AssertionError("main must not rerun random forest tuning"),
+                ),
                 patch.object(
                     random_forest, "build_classifier", wraps=random_forest.build_classifier
                 ) as build,
@@ -52,19 +55,13 @@ class MainRandomForestTest(unittest.TestCase):
             ):
                 ml_semester_project.main()
 
-            runs = pd.read_csv(output_dir / "random-forest-tuning-results.csv")
-            self.assertEqual(runs["seed"].tolist(), list(plan.repeat_seeds) * plan.tuning_folds)
-            self.assertEqual(runs["fold"].unique().tolist(), [1, 2, 3, 4, 5])
-            self.assertTrue((runs["training_rows"] + runs["validation_rows"]).eq(120).all())
-            self.assertEqual(runs.drop_duplicates("fold")["validation_rows"].sum(), 120)
-
             validation = pd.read_csv(output_dir / "validation-results.csv")
-            self.assertEqual(validation["training_rows"].tolist(), [54, 54, 108, 108])
+            self.assertEqual(validation["training_rows"].tolist(), [53, 53, 106, 106])
             test = pd.read_csv(output_dir / "test-results.csv")
-            self.assertEqual(test["training_rows"].tolist(), [120, 120])
+            self.assertEqual(test["training_rows"].tolist(), [118, 118])
             self.assertEqual(test["status"].tolist(), ["completed", "completed"])
             test_sweep = pd.read_csv(output_dir / "test-training-size-results.csv")
-            self.assertEqual(test_sweep["training_rows"].tolist(), [60, 60, 120, 120])
+            self.assertEqual(test_sweep["training_rows"].tolist(), [59, 59, 118, 118])
             self.assertEqual(test_sweep["train_fraction"].tolist(), [0.5, 0.5, 1.0, 1.0])
             self.assertEqual(test_sweep["evaluation_set"].tolist(), ["test"] * 4)
             for matrix in test_sweep["confusion_matrix"].map(json.loads):
@@ -74,20 +71,26 @@ class MainRandomForestTest(unittest.TestCase):
             )
             self.assertEqual(build.call_count, len(validation) + len(test_sweep))
             for call in build.call_args_list:
-                self.assertEqual(call.kwargs, candidate)
+                self.assertEqual(call.kwargs, selected_params)
 
             predictions = pd.read_parquet(output_dir / "test-predictions.parquet")
+            self.assertNotIn("text", predictions.columns)
+            validation_predictions = pd.read_parquet(output_dir / "validation-predictions.parquet")
+            self.assertNotIn("text", validation_predictions.columns)
             self.assertTrue(predictions["train_fraction"].eq(1.0).all())
             for _, run in predictions.groupby("seed"):
                 self.assertEqual(run["review_id"].tolist(), test_reviews["review_id"].tolist())
             manifest = json.loads((output_dir / "run-manifest.json").read_text())
-            self.assertEqual(manifest["data"]["test_reviews_also_in_train"]["also_in_training"], 1)
+            self.assertEqual(manifest["data"]["test_reviews_also_in_train"]["also_in_training"], 0)
+            self.assertEqual(
+                manifest["data"]["test_reviews_also_in_raw_train"]["also_in_training"], 1
+            )
             self.assertEqual(manifest["plan"]["tuning_folds"], 5)
             self.assertEqual(
-                manifest["partitions"]["test_training_rows_by_fraction"], {"0.5": 60, "1.0": 120}
+                manifest["partitions"]["test_training_rows_by_fraction"], {"0.5": 59, "1.0": 118}
             )
             self.assertEqual(
                 manifest["model_settings"]["random_forest"],
-                {**random_forest.TRAINING_SETTINGS, **candidate},
+                {**random_forest.TRAINING_SETTINGS, **selected_params},
             )
-            self.assertEqual(random_forest.SELECTED_PARAMS, starting_params)
+            self.assertFalse((output_dir / "random-forest-tuning-results.csv").exists())

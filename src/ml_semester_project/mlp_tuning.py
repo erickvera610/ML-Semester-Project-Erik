@@ -13,7 +13,7 @@ from .experiment_runner import (
 )
 from .experiment_support import (
     fit_validation_features,
-    load_reviews,
+    load_training_reviews,
     rank_configurations,
     save_table,
     summarize,
@@ -129,7 +129,7 @@ def selected_configuration(summary: pd.DataFrame) -> dict[str, Any]:
 
 
 def main() -> None:
-    results = run_tuning(load_reviews("train"))
+    results = run_tuning(load_training_reviews())
     summary = summarize_tuning(results)
     results_path = save_table(results, "mlp-tuning-results.csv")
     summary_path = save_table(summary, "mlp-tuning-summary.csv")

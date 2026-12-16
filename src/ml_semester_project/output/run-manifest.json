@@ -1,9 +1,9 @@
 {
-  "created_utc": "2026-12-07T21:25:00+00:00",
-  "runtime_seconds": null,
+  "created_utc": "2026-12-16T19:36:38+00:00",
+  "runtime_seconds": 901,
   "code": {
-    "commit": "19e8debe9fdb5231a00fd5197b8e16731693b837",
-    "uncommitted_changes": false
+    "commit": "f6a88fbff477062c1a5c847bc26718e7e8aa34fd",
+    "uncommitted_changes": true
   },
   "environment": {
     "python": "3.13.5",
@@ -126,7 +126,7 @@
       1,
       1
     ],
-    "min_document_frequency": 5
+    "min_document_frequency": 1
   },
   "experiments": {
     "vocabulary_stress": {
@@ -148,14 +148,14 @@
             1,
             1
           ],
-          "min_document_frequency": 5
+          "min_document_frequency": 1
         },
         {
           "ngram_range": [
             1,
             2
           ],
-          "min_document_frequency": 5
+          "min_document_frequency": 1
         }
       ]
     }
@@ -166,10 +166,6 @@
       "max_iter": 2000,
       "tol": 0.0001,
       "C": 10.0
-    },
-    "naive_bayes": {
-      "fit_prior": true,
-      "alpha": 1.0
     },
     "mlp": {
       "activation": "relu",
@@ -185,6 +181,10 @@
       ],
       "learning_rate_init": 0.001,
       "alpha": 0.0001
+    },
+    "naive_bayes": {
+      "fit_prior": true,
+      "alpha": 0.3
     },
     "random_forest": {
       "n_estimators": 100,

@@ -1,0 +1,591 @@
+\documentclass[11pt]{article}
+\usepackage{acl}
+\usepackage[switch]{lineno}
+\usepackage{times,latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype,booktabs,pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+
+% Course report: show authors while retaining the ACL review line numbers.
+
+
+\title{Which IMDb Sentiment Models Hold Up as Training Data or Vocabulary Shrinks?}
+\author{Aakhash Ganesh \and Ritik Nehra \and Erik Vera \\ Team 1, CSCI-B 555}
+\begin{document}
+\maketitle
+\linenumbers
+\begin{abstract}
+We compare six classifiers for positive and negative IMDb reviews as we reduce the training
+set or restrict the vocabulary. We report accuracy under each condition and the change from
+each model's reference score. With 10\% of the fitting pool, logistic regression has the
+highest observed accuracy on validation (85.81\%) and on the official test set
+(85.65\%). At the 1,000-review vocabulary cutoff, the paired interval for the difference
+between logistic regression and the multilayer perceptron (MLP) spans zero. The MLP leads
+at cutoffs of 10, 30, and 100 reviews. Logistic regression leads at the 3,000-review cutoff.
+Nearest centroid has the smallest accuracy loss among text models in the 10\% test
+condition and at the 1,000-review vocabulary cutoff. At full size, logistic regression has the highest observed test accuracy in
+both feature arms, with paired intervals against the MLP spanning zero. Bigrams improve all
+five text models. Reviews with both positive and negative cues remain difficult in both arms.
+
+\end{abstract}
+\section{Introduction}
+Which sentiment classifier holds up when training reviews or usable words become scarce?
+We compare accuracy under each constraint and the change from each classifier's full-data
+unigram score. A classifier can lose less accuracy and still score lower under
+stress, which matters when choosing a model for a fixed annotation budget. Movie-review sentiment is a standard test bed for comparing such classifiers \citep{pang2002,maas2011}.
+
+We vary the training size and restrict the vocabulary in separate experiments. Under
+vocabulary restriction, we count how many word types remain and how many token occurrences
+they cover. A short list of common words can still cover much of a review. In a third
+experiment, we add adjacent word pairs and inspect the errors that remain, including
+reviews whose language conveys both praise and criticism.
+
+\section{Data and experimental protocol}\label{sec:protocol}
+Each observation is one movie review labeled positive or negative from the IMDb Large Movie Review
+Dataset \citep{maas2011}, distributed through Hugging Face Datasets \citep{lhoest2021} as \texttt{stanfordnlp/imdb}. The raw training and test files
+each contain 25,000 reviews with equal class counts. Accuracy is the primary metric. Any constant
+prediction scores 50\% on the balanced test file.
+
+We compared raw review strings before tokenization (Table~\ref{tab:split}). Before model selection or final fitting, we excluded 123 training-file rows whose exact text
+appeared in the official test file. The resulting 24,877 reviews were eligible for final
+test fits. We scored all 25,000 official test reviews. For validation, we drew a stratified
+holdout of 2,488 reviews from the eligible training pool, then removed 22 additional
+fitting rows whose exact text appeared in that holdout. This left 22,367 reviews for
+full-size validation fits. We scored all 2,488 validation reviews. The learning curve uses this fixed holdout. Tuning draws its folds from the same eligible pool, so holdout reviews can participate in tuning. The official IMDb split is by movie \citep{maas2011}, while the internal splits are by review and can share movies across fitting and validation. The full-size MLP scores 89.76\% on the validation holdout and 88.22\% on the official test set.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Partition or removal & Reviews \\
+\midrule
+Official training file & 25,000 \\
+Training rows matching test text & 123 \\
+Eligible test fitting pool & 24,877 \\
+Stratified validation set & 2,488 \\
+Fitting rows matching validation text & 22 \\
+Full-size validation fitting pool & 22,367 \\
+Official test set & 25,000 \\
+\bottomrule
+\end{tabular}
+\caption{Review counts for the official test and validation sweeps. Exact text overlaps were removed from the fitting side.}
+\label{tab:split}
+\end{table}
+
+The eligible test fitting pool
+contains 12,405 negative and 12,472 positive reviews. The validation set contains 1,241
+negative and 1,247 positive reviews. The full-size test refit uses the eligible training reviews, including those used for validation during model selection. The overlap procedure preserves the
+official test denominator and label balance. The raw dataset audit separately counts 96
+repeated rows within the training file and 199 within the test file. Exact repeats confined to one partition were retained. The exclusion rule addresses cross-boundary exact matches and does not detect near-duplicates.
+
+We lowercase text, replace HTML line breaks with spaces, keep stop words, and fit the vocabulary and
+any IDF weights on the fitting reviews. The reference uses unigrams that appear in at least one
+fitting review. Multinomial Naive Bayes uses counts, and the other text models use TF-IDF. The
+majority baseline predicts the most common fitting label without reading text.
+
+We compare majority class, nearest centroid, L2 logistic regression, multinomial Naive Bayes, an MLP
+with one to three candidate hidden layers, and random forest \citep{breiman2001} as an optional extension, all built with scikit-learn \citep{pedregosa2011}. The four
+tuned models receive nine candidate settings each. We use five shuffled, stratified folds of the
+24,877 eligible reviews with split seed 420 and fit each candidate with seeds 420--422. We
+rank candidates by mean accuracy across the resulting 15 scores. Exact-text overlap removal
+excludes 36, 34, 32, 25, and 35 fitting rows from folds 1 through 5, respectively. Each fold
+fits its vocabulary and IDF after these exclusions, using only its fitting reviews. The two
+baselines have no tuned settings. The main experiment uses fixed settings from these searches.
+We use $C=10$ for logistic regression, smoothing $\alpha=0.3$ for Naive Bayes, and one 32-unit
+ReLU layer with Adam \citep{kingma2015}, learning rate 0.001, and L2 penalty 0.0001 for the MLP.
+The forest uses 100 trees, maximum depth 80, and minimum leaf size 2.
+
+\subsection{Representations and model choices}
+The tokenizer treats runs of at least two word characters as tokens. Document frequency counts
+a word once per review when deciding whether to keep it. Counts and weights within a review can reflect repeated uses. TF--IDF uses sublinear term frequency, smoothed inverse-document frequency,
+and L2 normalization. We refit the feature extractor on each fitting partition, so the size experiment changes both the number of labeled reviews and the data available to learn the vocabulary and feature weights.
+
+The majority model provides a label-only reference. Nearest centroid compares each review's
+feature vector with the two class averages. Logistic regression estimates discriminative weights
+for features and tests how far a regularized linear decision rule can go on sparse text.
+Multinomial Naive Bayes estimates smoothed class-specific token frequencies and combines them
+under a conditional-independence assumption. Adding word pairs changes the evidence available
+to this rule without changing the classifier itself.
+
+The MLP learns a nonlinear hidden representation. For each run it fits the feature extractor
+on the run's fitting text, then reserves 10\% of the transformed fitting rows for the
+classifier's internal early stopping. The forest combines decisions of trees that consider subsets of the available
+features. The forest gives us another nonlinear model to compare with the MLP and the simpler classifiers. We vary the data and features, so differences between model families cannot be attributed to a single architectural feature.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Tuned model & Candidates & Accuracy (\%) \\
+\midrule
+\input{generated/tuning.tex}
+\end{tabular}
+\caption{Winning validation accuracy, percent mean and sample SD across 15 fold--seed scores. Both baselines have zero search candidates.}
+\label{tab:tuning}
+\end{table}
+
+Table~\ref{tab:tuning} reports the cross-validation scores used to choose settings. Each
+winning mean is within 0.14\% of its runner-up on the accuracy scale. Another set of folds could
+yield different settings with the same candidate budget.
+
+The main experiment runs both size sweeps, using stratified, seed-matched subsets across
+models at 10\% to 100\% in steps of 10\% of the fitting pool. Vocabulary stress and n-gram ablation save
+validation and official-test results. We report their official-test comparisons. Vocabulary
+stress uses the full fitting pool. Its $k=1$ reference leaves text intact. At higher cutoffs
+(10, 30, 100, 300, 1,000, and 3,000), we use fitting-side document frequencies to filter both
+fitting and evaluation text before retraining. The full-size ablation varies the n-gram range.
+
+\begin{table*}[t]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Experiment & Fitting treatment & Evaluation treatment \\
+\midrule
+Training size & 10\% to 100\% of fitting pool, unigram minimum 1 & Fixed validation or official test set \\
+Vocabulary & Full pool, intact at $k=1$, filter at higher $k$ & Same fitting-derived filter \\
+N-gram ablation & Full pool, unigram vs. unigram plus bigram, minimum 1 & Same reviews, fitted features \\
+\bottomrule
+\end{tabular}
+\caption{Controlled interventions. Evaluation row identities and model settings are fixed within each comparison.}
+\label{tab:design}
+\end{table*}
+
+The reduced-size subsets are stratified and drawn separately at each fraction. They need not be
+nested, so increasing the fraction need not improve every point on the curve. The vocabulary test measures what happens when the same lexical cues are unavailable at both training and evaluation. When adding adjacent pairs, we reuse the settings selected with unigrams.
+
+We report mean accuracy and sample SD across three seeds. The SD can reflect both fitting
+randomness and changes in the sampled reviews. We express accuracy and its SD as percentages.
+An accuracy difference of +1\% means one additional correct prediction per 100 reviews,
+on average. For each paired comparison, we average
+correctness across matched seeds for each model and review, then draw 2,000 bootstrap
+samples of the per-review differences with replacement \citep{efron1993}. The 2.5th and 97.5th percentiles
+give a pointwise 95\% interval conditional on the fitted runs. We use paired intervals for the validation size comparisons and the full-size official-test
+comparisons. For reduced-size official-test runs, the saved metrics support differences of
+observed means. Comparisons across severities are exploratory.
+
+\section{Results}
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1,horizontal sep=1.55cm},
+  width=.43\textwidth,height=5.6cm,
+  ymin=70,ymax=92,ytick={70,75,80,85,90},
+  grid=major,grid style={black!12},
+  tick label style={font=\small}, label style={font=\small},
+  title style={font=\small\bfseries},
+  legend style={font=\small,draw=none,legend columns=5,
+    /tikz/every even column/.append style={column sep=5pt}}
+]
+\nextgroupplot[title={(a) Training size},legend to name=stresslegend,xlabel={Fitting pool used (\%)},
+  ylabel={Validation accuracy (\%)},xtick={10,30,50,70,90,100}]
+
+\addplot+[blue!75!black,mark=*,thick,mark size=1.55pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/validation-logistic_regression.dat};
+\addlegendentry{Logistic regression}
+\addplot+[red!70!black,mark=square*,thick,mark size=1.55pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/validation-mlp.dat};
+\addlegendentry{MLP}
+\addplot+[green!48!black,mark=triangle*,thick,mark size=1.55pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/validation-random_forest.dat};
+\addlegendentry{Random forest}
+\addplot+[orange!80!black,mark=diamond*,thick,mark size=1.55pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/validation-naive_bayes.dat};
+\addlegendentry{Naive Bayes}
+\addplot+[violet,mark=pentagon*,thick,mark size=1.55pt,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/validation-nearest_centroid.dat};
+\addlegendentry{Nearest centroid}
+\nextgroupplot[title={(b) Vocabulary restriction},xlabel={Minimum fitting-document count ($k$)},
+  ylabel={Test accuracy (\%)},xmode=log,xtick={1,10,30,100,300,1000,3000},
+  xticklabels={1,10,30,100,300,1k,3k}]
+
+\addplot+[blue!75!black,mark=*,thick,mark size=1.55pt,forget plot,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/vocabulary-logistic_regression.dat};
+\addplot+[red!70!black,mark=square*,thick,mark size=1.55pt,forget plot,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/vocabulary-mlp.dat};
+\addplot+[green!48!black,mark=triangle*,thick,mark size=1.55pt,forget plot,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/vocabulary-random_forest.dat};
+\addplot+[orange!80!black,mark=diamond*,thick,mark size=1.55pt,forget plot,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/vocabulary-naive_bayes.dat};
+\addplot+[violet,mark=pentagon*,thick,mark size=1.55pt,forget plot,error bars/.cd,y dir=both,y explicit] table[x=x,y=y,y error=sd] {generated/vocabulary-nearest_centroid.dat};
+\end{groupplot}
+\end{tikzpicture}
+
+\ref{stresslegend}
+\caption{Accuracy across the two stress tests. Markers show means and bars show sample standard deviations over three seeds. The majority baseline is below the plotted range at 50.12\% on validation and 50.00\% on test.}
+\label{fig:stress}
+\end{figure*}
+
+Logistic regression has the highest full-data unigram test mean, followed by the MLP.
+Logistic regression correctly classifies a net 0.05\% more test reviews (paired 95\% CI
+[$-0.19$\%, $+0.28$\%]).
+
+\begin{table*}[t]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Full unigram & 10\% fit (change) & $k=1{,}000$ (change) & With bigrams (change) \\
+\midrule
+\input{generated/test-conditions.tex}
+\end{tabular}
+\caption{Comparison on the same 25,000 official test reviews. Cells show mean accuracy and the signed change from the full-data unigram reference, both as percentages of reviews. Full-size unigram and bigram scores include the sample SD across seeds. Conditions change one factor at a time.}
+\label{tab:test-conditions}
+\end{table*}
+
+\subsection{Class-specific behavior at reference}
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Model & Neg. recall & Pos. recall & Macro F1 \\
+\midrule
+\input{generated/class.tex}
+\end{tabular}
+\caption{Reference held-out negative and positive recall and macro F1 (percent), averaged across seeds.}
+\label{tab:class}
+\end{table}
+
+The balanced test set weights the two classes equally in accuracy. It does not guarantee
+equal recall. As Table~\ref{tab:class} shows, the majority baseline predicts positive and
+therefore attains zero negative recall despite 50\% overall accuracy. Nearest centroid
+recalls positive reviews more often than negative ones, whereas Naive Bayes shows a
+larger difference in the opposite direction. The latter identifies about 87.22\% of
+negatives but 74.50\% of positives. Models with similar accuracy can therefore differ in which reviews they misclassify, a distinction that matters when false positives and false negatives have different costs.
+Both leading models have smaller recall gaps than Naive Bayes and nearest centroid.
+
+\subsection{Training size}
+The 10\% validation condition fits on 2,237 reviews per run. Logistic regression leads on observed
+accuracy at 10\%, while nearest centroid changes least among the text models.
+Figure~\ref{fig:stress}(a) shows the full validation sweep.
+
+At 10\%, logistic regression scores 85.81\% and the MLP 84.57\%. Their paired validation
+difference favors logistic regression, which correctly classifies a net 1.25\% more reviews
+(95\% CI [0.44\%, 2.01\%]). Relative to full-size validation, the net share of reviews
+classified correctly falls by 3.63\% for logistic regression, 5.20\% for the MLP, and 0.52\%
+for nearest centroid. The majority baseline stays at 50.12\%.
+
+Logistic regression leads at 10\% and 20\% on validation. The MLP has the highest observed
+mean from 30\% through 100\%, with paired intervals against logistic regression spanning zero
+at each of those fractions.
+
+\subsubsection{Training size on the official test set}
+At 10\% of the fitting pool (2,488 reviews), logistic regression scores 85.65\% and the MLP
+83.62\% on the official test set. Logistic regression correctly classifies a net 2.04\%
+more reviews on average, using the unrounded means.
+
+Nearest centroid has the smallest decrease among the text models, with a net 0.24\%
+fewer correct predictions and an SD of 1.01\% at this fitting size. The MLP's SD is
+0.50\% at 10\% and 0.17\% at full size (Figure~\ref{fig:test-size}). At 30\%, the MLP's
+SD is 0.13\% and logistic regression's is 0.19\%.
+
+Logistic regression leads by observed test mean at 10--70\% and 100\%. The MLP leads at
+80--90\%. Model capacity could help explain the MLP's larger loss at 10\% of the fitting pool.
+With 74,673 full-data unigram features, the MLP has 2,389,601 trainable parameters, about
+32 times the 74,674 logistic regression coefficients and intercept. Restricting the
+vocabulary also reduces the number of input parameters, so the size sweep alone cannot
+establish a shared mechanism for the two interventions.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+ group style={group size=2 by 1,horizontal sep=1.55cm},
+ width=.43\textwidth,height=5.6cm,
+ xmin=8,xmax=102,xtick={10,30,50,70,90,100},
+ grid=major,grid style={black!12},tick label style={font=\small},
+ label style={font=\small},title style={font=\small\bfseries},
+ xlabel={Fitting pool used (\%)}
+]
+
+\nextgroupplot[title={(a) Mean test accuracy},ylabel={Test accuracy (\%)}]
+\addplot+[blue!75!black,mark=*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-mean-logistic_regression.dat};
+\addplot+[red!70!black,mark=square*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-mean-mlp.dat};
+\addplot+[green!48!black,mark=triangle*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-mean-random_forest.dat};
+\addplot+[orange!80!black,mark=diamond*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-mean-naive_bayes.dat};
+\addplot+[violet,mark=pentagon*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-mean-nearest_centroid.dat};
+\nextgroupplot[title={(b) Variation across runs},ylabel={Sample SD (\%)}]
+\addplot+[blue!75!black,mark=*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-sd-logistic_regression.dat};
+\addplot+[red!70!black,mark=square*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-sd-mlp.dat};
+\addplot+[green!48!black,mark=triangle*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-sd-random_forest.dat};
+\addplot+[orange!80!black,mark=diamond*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-sd-naive_bayes.dat};
+\addplot+[violet,mark=pentagon*,thick,mark size=1.55pt] table[x=x,y=y] {generated/test-sd-nearest_centroid.dat};
+
+\end{groupplot}
+\end{tikzpicture}
+\caption{Held-out training-size sweep across all ten fractions. The panels separate the mean
+accuracy from the three-run SD. Models use the markers and colors in Figure~\ref{fig:stress}.
+The majority baseline is omitted from the plots. It scores 50\% with zero SD at every fraction.}
+\label{fig:test-size}
+\end{figure*}
+
+\subsection{Vocabulary}
+At k = 1,000, the remaining training vocabulary has 519 types, which cover 68.63\% of pooled
+test-token occurrences. Logistic regression correctly classifies a net 0.08\% more reviews than the MLP. Nearest
+centroid loses the least accuracy among text models at this threshold, but finishes below both.
+Figure~\ref{fig:stress}(b) shows accuracy across the vocabulary thresholds.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Cutoff & Modeled types & Test token coverage \\
+\midrule
+\input{generated/lexical.tex}
+\end{tabular}
+\caption{Modeled vocabulary and pooled test-token coverage at selected cutoffs. The intact-text reference applies no filtering. At $k=1$, coverage counts test tokens present in the fitted vocabulary.}
+\label{tab:lexical}
+\end{table}
+
+The intact-text fitting pool yields 74,673 modeled unigram types. At $k=100$, the 3,814
+modeled types cover 87.74\% of counted test-token occurrences. Relative to intact text, Naive Bayes classifies a net 1.99\% more reviews correctly
+and nearest centroid classifies 1.02\% more correctly. Because each cutoff
+removes many words together, we cannot identify which removals account for the gains.
+
+The MLP has the highest observed mean at $k=10$, 30, and 100. Its paired lead over logistic
+regression is 0.66\%, 0.62\%, and 0.30\%, respectively (95\% CIs [0.41\%, 0.91\%],
+[0.42\%, 0.82\%], and [0.08\%, 0.51\%]). Logistic regression leads by observed mean at $k=1$, 300, 1,000, and
+3,000. At $k=300$, its lead is +0.16\% (95\% CI [$-0.07$\%, $+0.41$\%]). At $k=1{,}000$
+the gap is +0.08\% (95\% CI [$-0.06$\%, $+0.23$\%]). At $k=3{,}000$, 175 types account
+for 56.21\% of test token occurrences. Compared with intact text, the net share of reviews classified correctly falls by
+12.43\% for logistic regression, 12.87\% for the MLP, and 7.90\% for nearest centroid.
+Logistic regression still leads at 75.84\%, with a paired gap over the MLP of +0.49\%
+(95\% CI [0.30\%, 0.67\%]).
+
+At $k=1{,}000$, relative to intact text with the same seed, nearest centroid changes its predicted
+label on 7.01\% of test reviews, logistic regression on 11.68\%, and the MLP on 13.07\%.
+Corrections and newly incorrect predictions can offset each other. Consequently, the
+net change in accuracy describes only part of the effect.
+
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1,horizontal sep=1.6cm},
+  width=.43\textwidth,height=5.6cm,xmode=log,
+  xtick={10,30,100,300,1000,3000},xticklabels={10,30,100,300,1k,3k},
+  grid=major,grid style={black!12},
+  tick label style={font=\small},label style={font=\small},
+  title style={font=\small\bfseries},
+  xlabel={Minimum fitting-document count ($k$)}
+]
+
+\nextgroupplot[title={(a) Change in accuracy},ylabel={Accuracy difference (\%)}]
+\addplot+[blue!75!black,mark=*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-delta-logistic_regression.dat};
+\addplot+[red!70!black,mark=square*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-delta-mlp.dat};
+\addplot+[green!48!black,mark=triangle*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-delta-random_forest.dat};
+\addplot+[orange!80!black,mark=diamond*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-delta-naive_bayes.dat};
+\addplot+[violet,mark=pentagon*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-delta-nearest_centroid.dat};
+\nextgroupplot[title={(b) Changed predictions},ylabel={Test reviews (\%)}]
+\addplot+[blue!75!black,mark=*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-labels-logistic_regression.dat};
+\addplot+[red!70!black,mark=square*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-labels-mlp.dat};
+\addplot+[green!48!black,mark=triangle*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-labels-random_forest.dat};
+\addplot+[orange!80!black,mark=diamond*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-labels-naive_bayes.dat};
+\addplot+[violet,mark=pentagon*,thick,mark size=1.55pt] table[x=x,y=y] {generated/vocabulary-labels-nearest_centroid.dat};
+
+\end{groupplot}
+\end{tikzpicture}
+\caption{Two views of vocabulary stress on the same official test reviews. Panel (a) measures
+net accuracy change. Panel (b) measures the fraction of reviews whose predicted label changes
+from the corresponding same-seed intact-text model. Both show means over three seeds and
+use the model colors and markers from Figure~\ref{fig:stress}. The majority baseline is
+omitted because both changes are zero.}
+\label{fig:stability}
+\end{figure*}
+
+The forest illustrates this at mild cutoffs (Figure~\ref{fig:stability}). At $k=10$, the
+forest correctly classifies a net 0.08\% fewer reviews and changes its label for 9.28\% of reviews.
+Intact-text forest runs already disagree on 9.18\% of reviews across seeds.
+
+Accuracy measures the total number of correct predictions. Agreement matters when a decision depends on whether an individual review keeps its label after the vocabulary changes. We measured label changes, so the comparison leaves open how those changes affect confidence or calibration.
+
+\subsection{Feature ablation}
+We also tested whether adding word pairs improves classification on the same test reviews. All five text models gain accuracy with bigrams. Naive Bayes gains the most
+and logistic regression has the highest observed mean. Its paired lead over the MLP is
++0.04\% (95\% CI [$-0.22$\%, $+0.29$\%]). The feature space grows from 74,673 unigrams to
+1,514,544 unigram and bigram features.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Model & Gain (\%) & Paired 95\% CI \\
+\midrule
+\input{generated/gain.tex}
+\end{tabular}
+\caption{Paired gains and 95\% intervals, expressed as percentages of test reviews. The majority baseline has zero gain.}
+\label{tab:gain}
+\end{table}
+
+The within-model gains in Table~\ref{tab:gain} are much larger than the difference between
+the two highest-scoring models in the bigram arm. Naive Bayes gains the most and
+still finishes below logistic regression and the MLP. For Naive Bayes, each retained bigram supplies an additional class-frequency cue,
+which may explain its larger observed gain. \citet{wang2012} also report consistent bigram gains on sentiment tasks, including a net gain of about 3\% of IMDb reviews for multinomial Naive Bayes. The ablation changes many features
+together, so it cannot isolate the cause of that gap. A pair such as \emph{not funny}
+contains a cue beyond its component words, but the feature space also becomes about 20.3
+times as large. This result describes the accuracy benefit of the larger representation
+under the fixed settings. It does not measure what could be gained by retuning the
+classifier for the expanded representation.
+
+\subsection{Representative errors}
+To see where bigrams help, we compare predictions from both feature sets on the same reviews. We group them by negation rate, the share of matched token occurrences absent from the fitting vocabulary, and the balance of positive and negative cues learned from fitting data.
+Mixed-polarity quartiles include reviews containing at least one polarity cue. For the unigram MLP,
+error rises from 5.53\% in the second mixed-polarity group to 19.84\% in the highest group (6,170
+reviews). Bigrams reduce the latter to 15.30\%. Error rises from 10.51\% to 13.16\% between the
+lowest and highest rarity groups. Negation cue rates have a weaker descriptive pattern, and the
+groups differ in their class balance.
+
+In the highest mixed-polarity group, a positive review says ``This movie doesn't get boring'' (test
+review 12898). The unigram MLP was wrong in two of three runs, while the bigram MLP got all three
+right. Another positive review in the same group says ``It's not the greatest horror movie but it's
+a least [sic] worth a rent'' (review 12720). Both feature arms misclassified it in all three runs. These
+examples illustrate how a review can contain opposing clues. The feature ablation cannot establish
+which phrase caused an individual prediction to change.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Mixed group & Reviews & Unigrams & With pairs \\
+\midrule
+\input{generated/mixed.tex}
+\end{tabular}
+\caption{MLP error rates (percent) in mixed-polarity groups. The feature arms score the same reviews within each row.}
+\label{tab:mixed}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Model & Unigrams & With pairs \\
+\midrule
+\input{generated/mixed-all.tex}
+\end{tabular}
+\caption{Test error rates (percent) on the 6,170 reviews in the highest mixed-polarity group. Both feature settings score the same reviews.}
+\label{tab:mixed-all}
+\end{table}
+
+The analysis derives positive and negative cue lists from smoothed class document frequencies
+in the fitting text. Eligible cues appear in at least 100 fitting documents. The mixed score
+divides the smaller cue count by the sum of positive and negative cue occurrences. It is zero
+when cues all point in one direction and approaches one half as the counts balance. The
+quartiles exclude 322 test reviews with no cues of either kind, and seeded tie breaking ranks
+equal-valued observations. Q1 and part of Q2 therefore both hold reviews whose cues all point one way (a score of zero), so the step from Q1 to Q2 does not measure mixing; the two groups also differ in their positive-label share (44.6\% versus 34.5\%). Negation is counted per 100 matched tokens. The rarity measure
+uses a one-document minimum, so it counts occurrences of tokens absent from the fitting vocabulary.
+
+The positive-label share is 34.5\% in Q2 and 64.3\% in Q4. This limits interpretation of
+differences across groups. In contrast, within-row feature comparisons in
+Table~\ref{tab:mixed} use the same reviews. Table~\ref{tab:mixed-all} extends the comparison to all five text models. For every model, the Q4 error is 1.6 to 1.8 times its error on all reviews, so competing cues are a shared difficulty rather than a weakness of one model family. Adding pairs lowers Q4 error for every model. The net share of errors falls by 3.10\%
+of Q4 reviews for the forest and by 8.10\% for Naive Bayes, which goes from 33.45\% to 25.35\%
+error and still exceeds the MLP and logistic regression. For both leaders, bigrams correct
+a net share of over 4\% of Q4 reviews and about 1\% of Q2 reviews. This is consistent with local context helping on reviews
+with competing cues, while the error data do not isolate a particular phrase or
+grammatical mechanism. For negation, unigram
+MLP error goes from 11.33\% in Q1 to 11.81\% in Q4 with no monotone pattern across
+quartiles. A negation can reverse an opinion, qualify one clause, or appear in text
+unrelated to the overall judgment. The examples illustrate repeated mistakes rather than
+estimating the prevalence of any one mechanism.
+
+Much of review 21980, which has a positive label, discusses the expense of finding a copy. About 16.67\% of
+its matched token occurrences are absent from the fitting vocabulary, and the MLP predicts
+negative in all runs with either representation. The review combines rare words with discussion of the film's availability. Either can complicate the decision, and these predictions cannot distinguish their effects.
+
+\section{Discussion and limitations}
+Table~\ref{tab:test-conditions} distinguishes three questions about reliability. If the goal
+is the highest accuracy with few labels, logistic regression is the stronger candidate
+with 10\% of the fitting pool. At the 1,000-review vocabulary cutoff the test gap between it
+and the MLP is small, and the paired interval leaves their order uncertain. If the goal
+is to minimize change from the full-data score, nearest centroid changes less at both the 10\% fitting fraction
+and the 1,000-review vocabulary cutoff, although it makes more mistakes overall. The majority model illustrates
+the limit of that criterion: a constant prediction gives a stable 50\% score. For decisions
+made on individual reviews, label agreement provides additional information beyond either
+accuracy or its change (Figure~\ref{fig:stability}).
+
+The relative ranking depends on the split and condition. On validation, the MLP leads by
+observed mean at 30--100\%. On the official test size sweep, it leads at 80--90\%. It also
+leads at vocabulary cutoffs of 10--100 fitting reviews, while logistic regression leads at
+the strongest restriction. At full size on the official test set, logistic regression has
+the highest observed mean in both feature arms, with both paired intervals against the MLP
+spanning zero.
+
+Adding bigrams gives each of the two leading models a net gain of about 2.3\% of test
+reviews. The paired interval for the difference between the models spans zero in both
+feature arms. The reduction in errors on the same mixed-polarity reviews gives
+one example of where adding local context can help. Naive Bayes benefits most from bigrams,
+but even with pairs it still makes more errors on these difficult reviews than the two
+leaders. The comparison supports testing the representation as well as the model family.
+
+The results concern IMDb reviews, word-based features, and settings chosen using cross-validation. The tuning folds can include reviews from the fixed
+learning-curve holdout, which may favor the selected configurations. Both types of internal
+split can share movies between fitting and validation. Retuning under stress could change the rankings. The exact-match
+rule addresses identical review text, and related reviews or repeated rows can still create
+dependencies that a review-level bootstrap does not capture. Three repeats characterize only
+a limited range of variability in sampled training rows and fitting. The error groups use
+lexical proxies and differ in label proportions, which limits attribution to negation,
+rarity, or ambiguity. Replication on another corpus or a fresh holdout would help establish
+which comparisons generalize.
+
+\section{Conclusion}
+The most accurate classifier under stress and the one that changes least can differ.
+Logistic regression leads with 10\% of the fitting pool, reaching 85.81\% on validation and 85.65\% on
+the official test set. Its lead at the 1,000-review vocabulary cutoff is uncertain. It leads
+at 3,000, while the MLP leads at cutoffs of 10, 30, and 100. Logistic regression has the
+highest observed full-size official-test mean with both feature arms, with paired intervals
+against the MLP spanning zero. Nearest centroid has the smallest absolute score change among
+text models at the 10\% test fraction and the 1,000-review vocabulary cutoff, from a lower reference.
+Bigrams improve every text model, while reviews that mix positive and negative cues remain
+difficult in both arms.
+
+\section{Contributions and reproducibility}
+Aakhash Ganesh handled the shared evaluation harness, the majority baseline, and the random forest.
+Ritik Nehra handled logistic regression, Naive Bayes, and nearest centroid. Erik Vera handled the
+shared TF-IDF features, the MLP, vocabulary stress, the n-gram ablation, and the error analysis. Claude assisted with portions of the experiment
+code, runs, and documentation. Codex assisted with refactoring, verification, documentation, and
+manuscript editing. All team members reviewed all of the work.
+
+The project repository includes the experiment code, IMDb data, saved results, and report source.
+The README provides the project commands for fitting the models, running the vocabulary
+and n-gram experiments, regenerating the analyses, and compiling the report. The full-size official-test sweep rows agree with the standalone test metrics and
+confusion matrices for every model and seed. The run manifest records the dataset checksums,
+settings, and software versions.
+
+\begin{thebibliography}{8}
+\bibitem[Breiman(2001)]{breiman2001}
+Leo Breiman. 2001.
+\newblock \href{https://doi.org/10.1023/A:1010933404324}{Random forests}.
+\newblock \emph{Machine Learning}, 45:5--32.
+
+\bibitem[Efron and Tibshirani(1993)]{efron1993}
+Bradley Efron and Robert J. Tibshirani. 1993.
+\newblock \href{https://doi.org/10.1007/978-1-4899-4541-9}{\emph{An Introduction to the Bootstrap}}.
+\newblock Springer, Boston, MA.
+
+\bibitem[Kingma and Ba(2015)]{kingma2015}
+Diederik P. Kingma and Jimmy Ba. 2015.
+\newblock \href{https://arxiv.org/abs/1412.6980}{Adam: A method for stochastic optimization}.
+\newblock In \emph{3rd International Conference on Learning Representations (ICLR)}, San Diego, CA.
+
+\bibitem[Lhoest et~al.(2021)]{lhoest2021}
+Quentin Lhoest, Albert Villanova del Moral, Yacine Jernite, Abhishek Thakur,
+Patrick von Platen, et~al. 2021.
+\newblock \href{https://doi.org/10.18653/v1/2021.emnlp-demo.21}{Datasets: A community library for natural language processing}.
+\newblock In \emph{Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing: System Demonstrations}, pages 175--184.
+\bibitem[Maas et~al.(2011)]{maas2011}
+Andrew L. Maas, Raymond E. Daly, Peter T. Pham, Dan Huang, Andrew Y. Ng,
+and Christopher Potts. 2011.
+\newblock \href{https://aclanthology.org/P11-1015/}{Learning word vectors for sentiment analysis}.
+\newblock In \emph{Proceedings of the 49th Annual Meeting of the Association for
+Computational Linguistics: Human Language Technologies}, pages 142--150.
+\bibitem[Pang et~al.(2002)]{pang2002}
+Bo Pang, Lillian Lee, and Shivakumar Vaithyanathan. 2002.
+\newblock \href{https://doi.org/10.3115/1118693.1118704}{Thumbs up? Sentiment classification using machine learning techniques}.
+\newblock In \emph{Proceedings of the 2002 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, pages 79--86.
+
+\bibitem[Pedregosa et~al.(2011)]{pedregosa2011}
+Fabian Pedregosa, Ga{\"e}l Varoquaux, Alexandre Gramfort, Vincent Michel, Bertrand Thirion,
+Olivier Grisel, Mathieu Blondel, Peter Prettenhofer, Ron Weiss, Vincent Dubourg,
+Jake Vanderplas, Alexandre Passos, David Cournapeau, Matthieu Brucher, Matthieu Perrot,
+and {\'E}douard Duchesnay. 2011.
+\newblock \href{https://jmlr.org/papers/v12/pedregosa11a.html}{Scikit-learn: Machine learning in {P}ython}.
+\newblock \emph{Journal of Machine Learning Research}, 12:2825--2830.
+
+\bibitem[Wang and Manning(2012)]{wang2012}
+Sida Wang and Christopher Manning. 2012.
+\newblock \href{https://aclanthology.org/P12-2018/}{Baselines and bigrams: Simple, good sentiment and topic classification}.
+\newblock In \emph{Proceedings of the 50th Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers)}, pages 90--94, Jeju Island, Korea.
+\end{thebibliography}
+\end{document}

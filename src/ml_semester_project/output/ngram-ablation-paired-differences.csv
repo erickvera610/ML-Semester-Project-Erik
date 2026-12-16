@@ -1,7 +1,7 @@
 model_name,a,b,difference,ci_low,ci_high,reviews,different
 control,unigram,unigram+bigram,0.0,0.0,0.0,25000,False
-logistic_regression,unigram,unigram+bigram,-0.014333333333333335,-0.017173666666666667,-0.011653333333333335,25000,True
-mlp,unigram,unigram+bigram,-0.022453333333333336,-0.025121333333333332,-0.019853333333333334,25000,True
-naive_bayes,unigram,unigram+bigram,-0.0426,-0.045721,-0.039359000000000005,25000,True
-nearest_centroid,unigram,unigram+bigram,-0.026333333333333334,-0.02912033333333333,-0.023573000000000004,25000,True
-random_forest,unigram,unigram+bigram,-0.011226666666666668,-0.01368,-0.008693000000000001,25000,True
+logistic_regression,unigram,unigram+bigram,-0.02296,-0.026108333333333334,-0.019813333333333336,25000,True
+mlp,unigram,unigram+bigram,-0.023080000000000003,-0.026,-0.020346333333333338,25000,True
+naive_bayes,unigram,unigram+bigram,-0.04384,-0.04744,-0.040439,25000,True
+nearest_centroid,unigram,unigram+bigram,-0.024826666666666664,-0.027680666666666666,-0.02211966666666667,25000,True
+random_forest,unigram,unigram+bigram,-0.011426666666666667,-0.01408,-0.008706666666666665,25000,True

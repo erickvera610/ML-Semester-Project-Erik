@@ -10,6 +10,7 @@ from scipy.sparse import csr_matrix
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.model_selection import StratifiedKFold
 
+from .data_checks import exclude_review_overlaps
 from .experiment_runner import (
     ExperimentConfig,
     ExperimentPlan,
@@ -49,6 +50,15 @@ def load_reviews(split: str) -> pd.DataFrame:
     )
 
 
+def load_training_reviews() -> pd.DataFrame:
+    """Load training reviews without exact-text matches in the official test set."""
+    training_data = load_reviews("train")
+    test_text = pd.read_parquet(
+        DATA_DIR / "test-00000-of-00001.parquet", columns=["text"]
+    )["text"]
+    return exclude_review_overlaps(training_data, test_text)
+
+
 def tuning_partitions(
     training_data: pd.DataFrame, plan: ExperimentPlan
 ) -> Iterator[tuple[int, pd.DataFrame, pd.DataFrame]]:
@@ -58,7 +68,9 @@ def tuning_partitions(
     splits = splitter.split(training_data, training_data["label"])
     for fold, (fitting_indices, validation_indices) in enumerate(splits, start=1):
         validation = training_data.iloc[validation_indices]
-        fitting = training_data.iloc[fitting_indices]
+        fitting = exclude_review_overlaps(
+            training_data.iloc[fitting_indices], validation["text"]
+        )
         yield fold, fitting, validation
 
 
@@ -80,9 +92,10 @@ def training_and_evaluation_data(
     evaluation_set: str,
     plan: ExperimentPlan,
     *,
-    exclude_validation_overlaps: bool = False,
+    exclude_validation_overlaps: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame, int | None]:
     """Use the plan's validation split or the full training file for test."""
+    training_data = exclude_review_overlaps(training_data, test_data["text"])
     if evaluation_set == "validation":
         train_pool, validation_data = _split_training_data(
             training_data, plan, exclude_overlaps=exclude_validation_overlaps
@@ -176,7 +189,7 @@ def run_text_condition(
                 compact_predictions(
                     predictions,
                     **{condition_column: condition[condition_column]},
-                    test_overlaps_filtered=False,
+                    test_overlaps_filtered=True,
                 )
             )
 

@@ -90,7 +90,7 @@ def _split_training_data(
     data: pd.DataFrame,
     plan: ExperimentPlan,
     *,
-    exclude_overlaps: bool = False,
+    exclude_overlaps: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     pool, validation = train_test_split(
         data,
@@ -108,7 +108,6 @@ def _stratified_training_subset(
     fraction: float,
     seed: int,
 ) -> pd.DataFrame:
-    # A float train_size is rounded down by scikit-learn (0.7 of 22,500 gave 15,749).
     training_rows = training_subset_size(len(train_pool), fraction)
     if training_rows >= len(train_pool):
         return train_pool.sample(frac=1.0, replace=False, random_state=seed)
@@ -300,10 +299,11 @@ def run_final_test_evaluations(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return held-out metrics for each requested size and full-size predictions."""
     configs = build_experiment_configs(replace(plan, training_fractions=training_fractions))
+    eligible_training = exclude_review_overlaps(training_data, test_data["text"])
     return run_sweep(
         configs,
         plan,
-        training_data,
+        eligible_training,
         test_data,
         evaluation_set="test",
         split_seed=None,

@@ -50,6 +50,7 @@ def check_reviews(reviews: pd.DataFrame, name: str = "reviews") -> dict[str, obj
 def exclude_review_overlaps(
     training_data: pd.DataFrame, evaluation_text: pd.Series
 ) -> pd.DataFrame:
+    """Drop fitting rows whose exact text occurs in the evaluation set."""
     return training_data.loc[~training_data["text"].isin(evaluation_text)]
 
 

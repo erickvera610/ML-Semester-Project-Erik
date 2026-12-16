@@ -10,14 +10,14 @@ from .experiment_runner import (
 )
 from .experiment_support import (
     PRIMARY_METRIC,
-    load_reviews,
+    load_training_reviews,
     rank_configurations,
     save_table,
     summarize,
     tuning_partitions,
 )
 from .features import REFERENCE_FEATURES, build_vectorizer
-from .models.random_forest import build_classifier
+from .models.random_forest import SELECTED_PARAMS, build_classifier
 
 BASE_PARAMS = {"max_depth": 40, "min_samples_leaf": 2}
 TUNING_CONFIGURATIONS = (
@@ -90,10 +90,13 @@ def summarize_tuning(results: pd.DataFrame) -> pd.DataFrame:
     return rank_configurations(summary)
 
 
-def tune_random_forest(
-    training_data: pd.DataFrame, plan: ExperimentPlan = EXPERIMENT_PLAN
-) -> dict[str, int]:
-    results = run_tuning(training_data, plan)
+def selected_configuration(summary: pd.DataFrame) -> dict[str, int]:
+    best = summary.loc[summary["selected"]].iloc[0]
+    return dict(TUNING_CONFIGURATIONS[int(best["configuration"]) - 1])
+
+
+def main() -> None:
+    results = run_tuning(load_training_reviews())
     summary = summarize_tuning(results)
     results_path = save_table(results, "random-forest-tuning-results.csv")
     summary_path = save_table(summary, "random-forest-tuning-summary.csv")
@@ -104,15 +107,15 @@ def tune_random_forest(
             ["rank", *BASE_PARAMS, "accuracy_mean", "accuracy_std", "fit_seconds_mean"]
         ].to_string(index=False)
     )
-    best = TUNING_CONFIGURATIONS[int(summary.iloc[0]["configuration"]) - 1]
+    best = selected_configuration(summary)
     print(f"\nBest configuration on validation data: {best}")
+    if best != SELECTED_PARAMS:
+        print(
+            "This differs from models.random_forest.SELECTED_PARAMS. "
+            "The main experiment continues to use SELECTED_PARAMS."
+        )
     print(f"Saved per-run results to {results_path}")
     print(f"Saved the ranked summary to {summary_path}")
-    return dict(best)
-
-
-def main() -> None:
-    tune_random_forest(load_reviews("train"))
 
 
 if __name__ == "__main__":
