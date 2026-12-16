@@ -32,22 +32,20 @@ positive. [Dataset](https://huggingface.co/datasets/stanfordnlp/imdb) ·
 | `test-00000-of-00001.parquet` | 25,000 | 12,500 | 12,500 | `b52e26e2f872d282ffac460bf9770b25ac6f102cda0e6ca7158df98c94e8b3da` |
 
 Within the original files, 96 training rows and 199 test rows repeat an earlier
-text. We filter across splits to keep exact copies of evaluation reviews out of
-the training data.
+text. The experiments retain every row in its assigned split. Across the
+original train and test files, 123 test reviews have an exact text match in
+training. Those matches can make test accuracy more optimistic.
 
 | Step | Reviews |
 | --- | ---: |
 | Original training file | 25,000 |
-| Training rows removed because their text appears in test | 123 |
-| Eligible reviews for final test training | 24,877 |
-| Stratified holdout for the diagnostic validation sweep (10%, seed 420) | 2,488 |
-| Fitting rows removed because their text appears in validation | 22 |
-| Fitting pool for validation runs | 22,367 |
+| Full training set for final test evaluation | 25,000 |
+| Stratified holdout for the diagnostic validation sweep (10%, seed 420) | 2,500 |
+| Fitting pool for validation runs | 22,500 |
 | Held-out test reviews scored | 25,000 |
 
-We check test text for exact matches and use five folds of the eligible training
-reviews to pick hyperparameters. Each fold holds out 4,975 or 4,976 reviews and
-excludes exact text matches from its fitting rows. The original review IDs are
+We use five stratified folds to pick hyperparameters. Each fold fits on 20,000
+reviews and validates on the remaining 5,000. The original review IDs are
 preserved so saved predictions can be matched to their text. IMDb splits its
 train and test files by movie. The Parquet files lack movie IDs, so our
 review-level validation folds can share movies with their fitting rows.
@@ -104,11 +102,12 @@ The dataset is included, so the experiments can run offline after setup.
 | Shared harness | `ExperimentPlan` fixes the splits, training fractions, and seeds. Each model supplies a `run_model` function. The harness applies the same sampling and scoring rules to each model. |
 | Repeat runs | Seeds 420, 421, and 422. Report mean accuracy and sample standard deviation across seeds. |
 | Hyperparameter search | Nine configurations per tuned model, ranked by mean accuracy over five shared stratified folds and three seeds per fold. Vocabulary and weights are fitted on each fold's training rows. Experiments reuse the selected settings. The MLP reserves 10% of its fitting subset for early stopping. |
-| Reference | The full eligible training pool, original review text, unigram features, and the selected hyperparameters. |
+| Reference | The full fitting pool, original review text, unigram features, and the selected hyperparameters. |
 
 The shared vectorizer lowercases reviews and replaces HTML line breaks with
-spaces. It keeps sentiment cues such as "not" and requires each n-gram to
-appear in at least five training reviews to control vocabulary size. Multinomial
+spaces. It keeps sentiment cues such as "not" and retains every n-gram observed
+in the fitting reviews, with no minimum beyond one review. The vocabulary stress
+test applies its own higher cutoffs. Multinomial
 Naive Bayes uses word counts. The other text models use TF-IDF to downweight
 common terms. The vectorizer learns vocabulary and IDF weights from training
 reviews. [Experiment runner](src/ml_semester_project/experiment_runner.py) ·
@@ -116,7 +115,7 @@ reviews. [Experiment runner](src/ml_semester_project/experiment_runner.py) ·
 
 | Experiment | Design |
 | --- | --- |
-| Training set size | Sweep 10% through 100% in 10-point steps. Fit on fractions of the 22,367-row pool for validation and fractions of the 24,877 eligible reviews for test. Score each run on its entire evaluation set. |
+| Training set size | Sweep 10% through 100% in 10-point steps. Fit on fractions of the 22,500-row pool for validation and fractions of all 25,000 training reviews for test. Score each run on its entire evaluation set. |
 | Vocabulary stress | Remove words found in fewer than 10, 30, 100, 300, 1,000, or 3,000 training reviews. Apply the same cutoff to fitting and evaluation text, then retrain. The original text is the reference at level 1. |
 | Feature ablation | Compare unigrams with unigrams plus bigrams at the reference training size and model settings. |
 | Error analysis | Compare error rates by negation, rare words, and mixed polarity. Inspect representative errors from those groups. |
@@ -127,15 +126,32 @@ analysis can recover the review text.
 
 ## Running the experiments
 
-Run these commands from the repository root. Full training runs can take tens
-of minutes on a CPU. Commands that write results replace their previous files
-in the [output directory](src/ml_semester_project/output/).
+After setup, run the main experiment from the repository root to reproduce the
+training, validation, and held-out test evaluation:
+
+```bash
+uv run ml-semester-project
+```
+
+The logistic regression, Naive Bayes, and MLP hyperparameters used by this run
+were selected in validation runs and are recorded in the submitted model
+settings. The command uses those settings, tunes the random forest on the
+training data, runs the validation training-size sweep, and evaluates the
+models on the held-out test data. The test results are for evaluation; they are
+not used to select hyperparameters. The run saves its metrics, predictions,
+figures, and settings in the [output directory](src/ml_semester_project/output/).
+Full training runs can take tens of minutes on a CPU. Commands that write
+results replace their previous files in that directory.
+
+The following commands are optional. They rerun the validation searches or
+additional analyses; they are not required to reproduce the main run, and
+they do not require editing the submitted source code.
 
 | Task | Command | Inputs or scope |
 | --- | --- | --- |
-| Tune logistic regression and Naive Bayes | `uv run python -m ml_semester_project.classical_tuning` | Five-fold cross-validation |
-| Tune the MLP | `uv run python -m ml_semester_project.mlp_tuning` | Five-fold cross-validation |
-| Tune the random forest and sweep training sizes on validation and test | `uv run ml-semester-project` | All models |
+| Rerun logistic regression and Naive Bayes validation searches | `uv run python -m ml_semester_project.classical_tuning` | Five-fold cross-validation; reports selected settings |
+| Rerun the MLP validation search | `uv run python -m ml_semester_project.mlp_tuning` | Five-fold cross-validation; reports selected settings |
+| Run the standalone random forest validation search | `uv run python -m ml_semester_project.random_forest_tuning` | Five-fold cross-validation |
 | Summarize training sizes | `uv run python -m ml_semester_project.training_size_summary` | Uses both sweeps from the main run |
 | Run the MLP-only training-size sweep | `uv run python -m ml_semester_project.mlp_training_size` | Saves separate MLP results |
 | Run the vocabulary stress test | `uv run python -m ml_semester_project.vocabulary_stress` | All models |
@@ -145,10 +161,11 @@ in the [output directory](src/ml_semester_project/output/).
 | Generate HTML figures | `uv run python -m ml_semester_project.visualize_analysis` | Uses saved summaries |
 | Run unit tests | `uv run python -m unittest discover -s tests -t tests` | Synthetic data and checks against saved results |
 
-The main run tunes the random forest and uses the saved cross-validation winners
-for logistic regression, Naive Bayes, and the MLP. If a standalone search selects a
-different winner, update the corresponding model settings before rerunning the
-comparison.
+The validation search commands write their selected configurations to the
+output directory. The selected logistic regression, Naive Bayes, and MLP
+settings used for the reported main run are also recorded in the model code and
+run manifest. Rerunning a search lets you inspect the validation results; its
+output does not change the submitted settings or require a source edit.
 
 For PNG and PDF exports, run
 `uv run --with vl-convert-python python -m ml_semester_project.visualize_analysis`.
@@ -157,26 +174,28 @@ command.
 
 ## Results
 
-The full-size results come from a rerun of `refactor` at `c8eefb9` using the
-overlap-filtered training pool. Mean accuracy is averaged over three seeds.
-SD measures variation across seeds in percentage points. The bootstrap
-intervals measure uncertainty across test reviews and use the same resampled
-reviews when comparing models.
+The archived results below used a five-review vocabulary minimum and removed
+exact text overlaps from fitting pools. The full-size results come from the
+earlier five-fold tuning run recorded in
+`src/ml_semester_project/output/run-manifest.json`. Mean accuracy is averaged
+over three seeds. SD measures variation across seeds in percentage points. The
+bootstrap intervals measure uncertainty across test reviews and use the same
+resampled reviews when comparing models.
 
 | Model | Selected settings | Mean accuracy | SD |
 | --- | --- | ---: | ---: |
-| Multilayer perceptron | One 32-unit hidden layer, learning rate 0.001, L2 penalty 0.0001 | 88.34% | 0.269 |
-| Logistic regression | `C = 10` | 88.19% | 0.097 |
+| Logistic regression | `C = 3` | 88.97% | 0.026 |
+| Multilayer perceptron | One 64-unit hidden layer, learning rate 0.0003, L2 penalty 0.0001 | 88.30% | 0.262 |
 | Random forest (extension) | 100 trees, maximum depth 80, minimum leaf size 2 | 83.83% | 0.161 |
-| Naive Bayes | `alpha = 1` (add-one smoothing) | 81.56% | 0.000 |
+| Naive Bayes | `alpha = 0.3` | 81.33% | 0.000 |
 | Nearest centroid (additional baseline) | Nearest class centroid on sparse TF-IDF features | 80.48% | 0.002 |
 | Majority-class baseline | Most frequent class in the training subset | 50.00% | 0.000 |
 
-On this test set, the MLP leads logistic regression by 0.14 percentage points.
-The paired 95% interval includes zero. [Paired test comparisons](src/ml_semester_project/output/test-paired-differences.csv)
+On this test set, logistic regression leads the MLP by 0.67 percentage points.
+The paired 95% interval excludes zero. [Paired test comparisons](src/ml_semester_project/output/test-paired-differences.csv)
 
-At 10% of the eligible training pool (2,488 fitting reviews), logistic
-regression led at 85.34% test accuracy and the MLP scored 83.35%. The held-out
+In that run, at 10% of the filtered training pool (2,488 fitting reviews), logistic
+regression led at 85.55% test accuracy and the MLP scored 82.16%. The held-out
 sweep scored all 25,000 test reviews at every training fraction. [Test learning curve](src/ml_semester_project/output/figures/training-size-test-all-models.html)
 
 | Output | What it contains |
